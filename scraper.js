@@ -5,11 +5,21 @@ const fs = require('fs');
 
 const app = express();
 
-// IMPORTANT FIX FOR DEPLOYMENT
+// IMPORTANT for deployment (Render)
 const PORT = process.env.PORT || 3000;
 
 const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 
+/**
+ * Root route (fixes "Cannot GET /")
+ */
+app.get('/', (req, res) => {
+    res.send("Email Scraper API is running. Use /scrape?url=example.com");
+});
+
+/**
+ * Scraper API
+ */
 app.get('/scrape', async (req, res) => {
     const url = req.query.url;
 
@@ -22,11 +32,11 @@ app.get('/scrape', async (req, res) => {
     try {
         let html;
 
-        // CASE 1: local HTML file
+        // If local HTML file
         if (url.endsWith('.html')) {
             html = fs.readFileSync(url, 'utf-8');
         } 
-        // CASE 2: live website
+        // If website URL
         else {
             const finalUrl = url.startsWith('http') ? url : `https://${url}`;
 
@@ -41,7 +51,7 @@ app.get('/scrape', async (req, res) => {
 
         const $ = cheerio.load(html);
 
-        // clean unwanted tags
+        // remove unwanted tags
         $('script, style, noscript').remove();
 
         const textContent =
@@ -67,7 +77,9 @@ app.get('/scrape', async (req, res) => {
     }
 });
 
-// start server
+/**
+ * Start server
+ */
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
 });
