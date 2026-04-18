@@ -1,31 +1,49 @@
+const express = require('express');
 const axios = require('axios');
 const cheerio = require('cheerio');
 const fs = require('fs');
 
-// email pattern
+const app = express();
+
+// IMPORTANT FIX FOR DEPLOYMENT
+const PORT = process.env.PORT || 3000;
+
 const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 
-async function scrapeEmails(input) {
+app.get('/scrape', async (req, res) => {
+    const url = req.query.url;
+
+    if (!url) {
+        return res.json({
+            error: "Provide URL like /scrape?url=example.com or test.html"
+        });
+    }
+
     try {
         let html;
 
-        // check if input is URL or local file
-        if (input.startsWith('http')) {
-            const response = await axios.get(input, {
-                headers: { 'User-Agent': 'Mozilla/5.0' }
+        // CASE 1: local HTML file
+        if (url.endsWith('.html')) {
+            html = fs.readFileSync(url, 'utf-8');
+        } 
+        // CASE 2: live website
+        else {
+            const finalUrl = url.startsWith('http') ? url : `https://${url}`;
+
+            const response = await axios.get(finalUrl, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0'
+                }
             });
+
             html = response.data;
-        } else {
-            // read local file
-            html = fs.readFileSync(input, 'utf-8');
         }
 
         const $ = cheerio.load(html);
 
-        // remove unwanted tags
+        // clean unwanted tags
         $('script, style, noscript').remove();
 
-        // collect text + links
         const textContent =
             $('body').text() +
             ' ' +
@@ -37,32 +55,19 @@ async function scrapeEmails(input) {
         const matches = textContent.match(emailRegex) || [];
         const uniqueEmails = [...new Set(matches)];
 
-        if (uniqueEmails.length > 0) {
-            console.log("Emails found:");
-            uniqueEmails.forEach(email => console.log(email));
-
-            fs.writeFileSync('emails.txt', uniqueEmails.join('\n'));
-            console.log("\nSaved to emails.txt");
-        } else {
-            console.log("No emails found.");
-        }
+        return res.json({
+            total: uniqueEmails.length,
+            emails: uniqueEmails
+        });
 
     } catch (error) {
-        console.log("Error occurred:");
-        console.log(error.message);
+        return res.json({
+            error: "Failed to scrape website or file not accessible"
+        });
     }
-}
+});
 
-// input
-const input = process.argv[2];
-
-if (!input) {
-    console.log("Usage: node scraper.js <URL or file>");
-    process.exit(1);
-}
-
-const finalInput = input.startsWith('http')
-    ? input
-    : input;
-
-scrapeEmails(finalInput);
+// start server
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
